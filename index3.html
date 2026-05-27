@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>数字消消乐</title>
+    <style>
+        *{margin:0;padding:0;font-family:微软雅黑;box-sizing:border-box}
+        body{background:linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%);min-height:100vh;padding:20px}
+        .container{max-width:450px;margin:0 auto;background:white;border-radius:24px;padding:25px;box-shadow:0 20px 60px rgba(0,0,0,0.15)}
+        .title{color:#ff5e7d;font-size:32px;margin-bottom:5px;text-shadow:2px 2px 4px rgba(0,0,0,0.1)}
+        .subtitle{color:#999;font-size:14px;margin-bottom:20px}
+        .stats{display:flex;justify-content:space-around;margin-bottom:20px;padding:15px;background:#f8f9fa;border-radius:16px}
+        .stat{text-align:center}
+        .stat-label{color:#999;font-size:12px;margin-bottom:5px}
+        .stat-value{color:#ff5e7d;font-size:24px;font-weight:bold}
+        .game{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:400px;margin:0 auto}
+        .box{width:100%;aspect-ratio:1;background:linear-gradient(135deg, #667eea 0%, #764ba2 100%);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:32px;color:white;font-weight:bold;cursor:pointer;transition:all 0.3s;box-shadow:0 6px 20px rgba(102,126,234,0.4);position:relative;overflow:hidden}
+        .box::before{content:'';position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(135deg, rgba(255,255,255,0.3) 0%, transparent 50%);border-radius:16px}
+        .box:hover{transform:scale(1.08);box-shadow:0 10px 30px rgba(102,126,234,0.5)}
+        .box:active{transform:scale(0.95)}
+        .box.matched{background:linear-gradient(135deg, #11998e 0%, #38ef7d 100%);animation:matchPulse 0.5s ease-in-out}
+        .box.wrong{background:linear-gradient(135deg, #eb3349 0%, #f45c43 100%);animation:shake 0.4s ease-in-out}
+        .box.hidden{visibility:hidden;pointer-events:none}
+        .box.reveal{animation:flipIn 0.3s ease-in-out}
+        
+        @keyframes matchPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+        @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px);background:#eb3349}75%{transform:translateX(8px);background:#f45c43}}
+        @keyframes flipIn{from{transform:rotateY(90deg)}to{transform:rotateY(0)}}
+        @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+        
+        .win-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;transition:opacity 0.3s}
+        .win-overlay.show{opacity:1;pointer-events:auto}
+        .win-content{background:white;border-radius:24px;padding:40px;text-align:center;transform:scale(0);transition:transform 0.3s}
+        .win-overlay.show .win-content{transform:scale(1)}
+        .win-title{font-size:36px;margin-bottom:15px}
+        .win-stats{color:#666;font-size:18px;margin-bottom:25px}
+        .play-again{background:linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);border:none;padding:15px 30px;font-size:18px;border-radius:12px;cursor:pointer;transition:all 0.3s}
+        .play-again:hover{transform:translateY(-3px);box-shadow:0 8px 25px rgba(255,158,158,0.4)}
+        
+        .timer-bar{width:100%;height:6px;background:#e0e0e0;border-radius:3px;margin-top:20px;overflow:hidden}
+        .timer-fill{height:100%;background:linear-gradient(90deg, #ff9a9e, #fecfef);border-radius:3px;transition:width 0.5s}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="title">🎮 数字消消乐</div>
+        <div class="subtitle">找出所有相同的数字对！</div>
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">分数</div>
+                <div class="stat-value" id="score">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">剩余对数</div>
+                <div class="stat-value" id="pairs">8</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">用时</div>
+                <div class="stat-value" id="time">0s</div>
+            </div>
+        </div>
+        <div class="game" id="game"></div>
+        <div class="timer-bar">
+            <div class="timer-fill" id="timerFill"></div>
+        </div>
+    </div>
+    
+    <div class="win-overlay" id="winOverlay">
+        <div class="win-content">
+            <div class="win-title">🎉 恭喜通关！</div>
+            <div class="win-stats" id="winStats"></div>
+            <button class="play-again" onclick="restartGame()">再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        const game = document.getElementById('game');
+        const scoreEl = document.getElementById('score');
+        const pairsEl = document.getElementById('pairs');
+        const timeEl = document.getElementById('time');
+        const timerFill = document.getElementById('timerFill');
+        const winOverlay = document.getElementById('winOverlay');
+        
+        let score = 0;
+        let pairsLeft = 8;
+        let startTime = Date.now();
+        let timerInterval;
+        let nums = [1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8];
+
+        function start(){
+            nums.sort(()=>Math.random()-0.5);
+            game.innerHTML = '';
+            nums.forEach((n, i)=>{
+                let div = document.createElement('div');
+                div.className = 'box';
+                div.innerText = n;
+                div.dataset.index = i;
+                div.dataset.num = n;
+                div.onclick = ()=>remove(div);
+                game.appendChild(div);
+            })
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 100);
+        }
+
+        function updateTimer(){
+            let elapsed = Math.floor((Date.now() - startTime) / 1000);
+            timeEl.innerText = elapsed + 's';
+            let progress = Math.max(0, 100 - elapsed * 0.5);
+            timerFill.style.width = progress + '%';
+        }
+
+        function remove(el){
+            if(el.style.visibility=='hidden') return;
+            if(el.classList.contains('matched')) return;
+            
+            el.classList.add('reveal');
+            
+            let first = document.querySelector('.box.selected:not(.matched)');
+            if(!first){
+                el.classList.add('selected');
+            }else{
+                if(first.dataset.num == el.dataset.num && first !== el){
+                    el.classList.remove('selected');
+                    el.classList.add('matched');
+                    first.classList.add('matched');
+                    el.style.visibility = 'hidden';
+                    first.style.visibility = 'hidden';
+                    score += 10;
+                    pairsLeft--;
+                    scoreEl.innerText = score;
+                    pairsEl.innerText = pairsLeft;
+                    
+                    if(pairsLeft === 0){
+                        clearInterval(timerInterval);
+                        setTimeout(showWin, 500);
+                    }
+                }else{
+                    el.classList.add('wrong');
+                    setTimeout(()=>{
+                        el.classList.remove('selected', 'wrong');
+                    }, 400);
+                    first.classList.remove('selected');
+                }
+            }
+        }
+
+        function showWin(){
+            let elapsed = Math.floor((Date.now() - startTime) / 1000);
+            document.getElementById('winStats').innerHTML = 
+                `用时：${elapsed}秒<br>得分：${score}分`;
+            winOverlay.classList.add('show');
+        }
+
+        function restartGame(){
+            winOverlay.classList.remove('show');
+            score = 0;
+            pairsLeft = 8;
+            scoreEl.innerText = score;
+            pairsEl.innerText = pairsLeft;
+            timerFill.style.width = '100%';
+            clearInterval(timerInterval);
+            start();
+        }
+
+        start();
+    </script>
+</body>
+</html>
